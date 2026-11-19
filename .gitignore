@@ -1,0 +1,21 @@
+﻿# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Ollama binaries, downloaded model blobs, and logs
+/data/ollama/
+*.log
+
+# SQLite database stores (generated via 'python agent0.py index')
+/data/*.sqlite*
+*.sqlite
+*.sqlite3
+*.db
+
+# Environment & OS files
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/
+.idea/

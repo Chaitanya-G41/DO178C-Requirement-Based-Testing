@@ -1,0 +1,10 @@
+# Agent 0 — DO-178C Local Evidence Retrieval
+# Python 3.11+ is recommended.
+#
+# Core Agent 0 uses standard library modules only:
+# (sqlite3 with FTS5, argparse, hashlib, json, math, re, subprocess, pathlib, urllib)
+#
+# No external pip packages are mandatory to run the baseline lexical retrieval engine.
+
+# Optional development & testing dependencies:
+pytest>=7.0.0
