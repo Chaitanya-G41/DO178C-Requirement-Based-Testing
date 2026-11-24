@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "requirement-v1.schema.json",
+  "title": "Reviewed EARS Requirement v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "requirement_id", "source_requirement", "source_references", "proposed_ears_statement", "approved_ears_statement", "ears_pattern", "trigger_or_state", "conditions", "required_response", "evidence_ids", "assumptions", "unresolved_information", "review_status", "review_history", "revision"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "requirement_id": {"type": "string", "pattern": "^REQ-[A-Z0-9_-]+$"},
+    "source_requirement": {"type": "string", "minLength": 1},
+    "source_references": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["source", "location"], "properties": {"source": {"type": "string"}, "location": {"type": "string"}, "revision": {"type": ["string", "null"]}}, "additionalProperties": false}},
+    "proposed_ears_statement": {"type": "string", "minLength": 1},
+    "approved_ears_statement": {"type": ["string", "null"]},
+    "ears_pattern": {"enum": ["ubiquitous", "event_driven", "state_driven", "optional_feature", "unwanted_behavior", "combined"]},
+    "trigger_or_state": {"type": ["string", "null"]},
+    "conditions": {"type": "array", "items": {"type": "string"}},
+    "required_response": {"type": "string", "minLength": 1},
+    "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+    "assumptions": {"type": "array", "items": {"type": "string"}},
+    "unresolved_information": {"type": "array", "items": {"type": "string"}},
+    "review_status": {"enum": ["draft", "approved", "rejected", "clarification_required"]},
+    "review_history": {"type": "array", "items": {"type": "object", "required": ["decision", "reviewer", "rationale", "timestamp"], "properties": {"decision": {"enum": ["approved", "rejected", "clarification_required"]}, "reviewer": {"type": "string", "minLength": 1}, "rationale": {"type": "string"}, "timestamp": {"type": "string", "format": "date-time"}}, "additionalProperties": false}},
+    "revision": {"type": "string", "pattern": "^[a-f0-9]{16}$"}
+  }
+}

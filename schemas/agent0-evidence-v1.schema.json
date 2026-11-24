@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent0-evidence-v1.schema.json",
+  "title": "Agent 0 Evidence Contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["evidence_id", "citation", "excerpt", "score", "source_category"],
+  "properties": {
+    "evidence_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "citation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source", "sha256", "revision", "kind", "first", "last"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "revision": {"type": ["string", "null"]},
+        "kind": {"enum": ["line", "page", "paragraph"]},
+        "first": {"type": "integer", "minimum": 1},
+        "last": {"type": "integer", "minimum": 1}
+      }
+    },
+    "excerpt": {"type": "string", "minLength": 1},
+    "score": {"type": "number"},
+    "source_category": {"enum": ["authoritative_requirement", "design", "interface_documentation", "implementation_context", "test_context", "other"]}
+  }
+}
