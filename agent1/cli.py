@@ -5,6 +5,7 @@ from agent0 import retrieve
 from .core import (Agent1Error, atomic_json, content_revision, export_run, generate_candidate,
                    draft_requirement, load_json, review_candidate, review_requirement, save_requirement, validate_evidence)
 from .ollama import OllamaClient
+from .ears_validator import validate_files
 
 def emit(value): print(json.dumps(value, indent=2, ensure_ascii=False))
 
@@ -12,6 +13,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Agent 1 requirements and candidate-test workflow")
     parser.add_argument("--store", type=Path, default=Path.cwd())
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("validate-requirements"); p.add_argument("paths", type=Path, nargs="+", help="Requirement JSON objects, arrays, or directories")
     p = sub.add_parser("retrieve"); p.add_argument("query"); p.add_argument("--db", type=Path, default=Path("data/agent0.sqlite")); p.add_argument("--top-k", type=int, default=5); p.add_argument("--source-contains", default=""); p.add_argument("--category", required=True, choices=["authoritative_requirement", "design", "interface_documentation", "implementation_context", "test_context", "other"])
     p = sub.add_parser("import-requirement"); p.add_argument("path", type=Path)
     p = sub.add_parser("draft-requirement"); p.add_argument("requirement_id"); p.add_argument("--evidence", type=Path, nargs="+", required=True); p.add_argument("--statement", required=True); p.add_argument("--pattern", required=True, choices=["ubiquitous", "event_driven", "state_driven", "optional_feature", "unwanted_behavior", "combined"]); p.add_argument("--response", required=True); p.add_argument("--trigger-or-state"); p.add_argument("--condition", action="append", default=[])
@@ -23,7 +25,12 @@ def main(argv=None):
     p = sub.add_parser("export"); p.add_argument("run_id")
     args = parser.parse_args(argv); store = args.store.resolve()
     try:
-        if args.command == "retrieve":
+        if args.command == "validate-requirements":
+            report = validate_files(args.paths, store)
+            emit(report)
+            if report["invalid_count"]:
+                parser.exit(1)
+        elif args.command == "retrieve":
             records = retrieve(args.db, args.query, args.top_k, args.source_contains)
             for record in records:
                 record["source_category"] = args.category; validate_evidence(record)
