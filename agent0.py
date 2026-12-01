@@ -124,6 +124,8 @@ def pilot_sources():
 
 def ardupilot_revisions(sources):
     checkout = ROOT / "data/ardupilot"
+    if any(path.is_relative_to(ROOT / "data/ardupilot-arming") for path in sources):
+        checkout = ROOT / "data/ardupilot-arming"
     if not any(path.is_relative_to(checkout) for path in sources):
         return {}
 
