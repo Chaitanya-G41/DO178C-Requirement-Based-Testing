@@ -189,15 +189,16 @@ def prompt_for(requirement: dict[str, Any], evidence: list[dict[str, Any]], desi
     )
     pattern_guidance = {
         "ubiquitous": "Exercise the unconditional required response.",
-        "event_driven": "Make the named event explicit in the inputs and steps.",
-        "state_driven": "Establish the required state before applying inputs.",
-        "optional_feature": "State whether and how the optional feature is enabled.",
+        "event_driven": "Consider trigger-present and trigger-absent cases. Do not invent behavior when no trigger occurs; flag unspecified responses.",
+        "state_driven": "Consider cases inside and outside the specified state. Flag unspecified responses or state boundaries.",
+        "optional_feature": "Consider enabled and disabled configurations. Flag unspecified disabled behavior rather than inferring the inverse response.",
         "unwanted_behavior": "Trigger the unwanted condition without inventing recovery behavior.",
         "combined": "Represent every stated trigger, state, and condition explicitly.",
     }[requirement["ears_pattern"]]
     return f"""You generate one candidate requirements-based test case. This is not execution or coverage evidence.
 Use only the approved requirement and cited evidence. Never infer intended behavior solely from implementation context.
 Do not invent facts. Put unresolved matters in missing_information or assumptions. Return JSON only, matching the supplied schema.
+Use concrete inputs and requirement-derived expected results. Consider normal-range, boundary and robustness scenarios where supported. Flag missing limits, tolerances and oracles. Every generated test must have review_status pending.
 EARS pattern: {requirement['ears_pattern']}
 Pattern-specific instruction: {pattern_guidance}
 Requirement ID: {requirement['requirement_id']}
@@ -232,6 +233,12 @@ def generate_candidate(store: Path, requirement: dict[str, Any], evidence: list[
             "latency_seconds": latency,
         })
         validate_schema(candidate, "test-case-v1.schema.json")
+        # Review decisions belong to the human workflow, never to inference.
+        candidate["review_status"] = "pending"
+        if candidate["missing_information"]:
+            candidate["execution_readiness"] = "blocked_missing_information"
+        elif candidate["assumptions"]:
+            candidate["execution_readiness"] = "blocked_ambiguity"
         if candidate["requirement_id"] != requirement["requirement_id"] or candidate["requirement_revision"] != requirement["revision"]:
             raise Agent1Error("Candidate requirement identity does not match the approved input")
         if not set(candidate["evidence_ids"]) <= {e["evidence_id"] for e in evidence}:

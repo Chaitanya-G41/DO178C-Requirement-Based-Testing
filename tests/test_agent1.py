@@ -96,4 +96,14 @@ class Agent1Tests(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError): generate_candidate(self.store, req, [self.ev], Invalid(), "qwen-mock", "bad-run")
         self.assertEqual(2, len(list((self.store / "outputs/agent1/runs/bad-run/raw_responses").glob("*.json"))))
 
+    def test_inference_cannot_approve_or_hide_missing_information(self):
+        req = requirement(self.ev["evidence_id"], "approved")
+        response = candidate(req, self.ev["evidence_id"])
+        response["review_status"] = "approved"
+        response["missing_information"] = ["Numerical tolerance needs review"]
+        result = generate_candidate(self.store, req, [self.ev], MockClient(response), "mock", "guard")
+        self.assertEqual("pending", result["review_status"])
+        self.assertEqual("blocked_missing_information", result["execution_readiness"])
+        self.assertEqual(0, export_run(self.store, "guard")["human_approved"])
+
 if __name__ == "__main__": unittest.main()
