@@ -129,9 +129,9 @@ def ardupilot_revisions(sources):
     if not any(path.is_relative_to(checkout) for path in sources):
         return {}
 
-    pinned = "321896137f54315a77b847999ed5cfbc343fd7e4"
     if not (checkout / ".git").exists():
-        return {path: pinned for path in sources if path.is_relative_to(checkout)}
+        # A copied snapshot has hashes, but no verified upstream commit identity.
+        return {}
 
     try:
         def git(*args):
@@ -146,7 +146,7 @@ def ardupilot_revisions(sources):
         modified = set(git("diff", "--name-only", "-z", "HEAD").split("\0"))
         return {checkout / name: revision for name in tracked - modified if name}
     except Exception:
-        return {path: pinned for path in sources if path.is_relative_to(checkout)}
+        return {}
 
 
 def file_sha256(path):

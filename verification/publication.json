@@ -1,0 +1,12 @@
+{
+  "verified_on": "2026-12-25",
+  "timezone": "Asia/Calcutta",
+  "base_commit": "159356ebc3b851684aca803f2ab9faca64d55bf1",
+  "environment": {"python": "3.11.9", "platform": "Windows", "llvm": "23.1.7"},
+  "tests": {"passed": 78, "failed": 0, "errors": 0, "skipped": 0, "real_llvm_integration_enabled": true, "duration_seconds": 279.88},
+  "command": "Set LLVM_BIN to the absolute matching-toolchain bin directory, then python -m pytest -q tests --basetemp .pytest-run-UNIQUE-ID",
+  "scope": "Fresh worktree of the remote main source baseline with the implementation applied; no copied local project approvals, evidence database, models or run artifacts were needed by tests. LLVM executables were supplied externally through LLVM_BIN.",
+  "publication_fixes": ["Requirement-table discovery uses checked-in docs before optional local archive", "Fresh-clone test instructions use an existing parent for pytest basetemp", "Ignore generated archives, source relocation maps, environment files and test outputs"],
+  "data_policy": "Generated results, toolchains, models, PDFs, archives and local project approval/evidence records are excluded from the source commit.",
+  "limitations": "Passing regression tests do not establish full native AP_Math execution, closed MC/DC obligations, reviewed project test execution, GPU benchmark success, LDRA execution or certification readiness. See IMPLEMENTATION_STATUS.json for recorded research-session results and remaining gates."
+}

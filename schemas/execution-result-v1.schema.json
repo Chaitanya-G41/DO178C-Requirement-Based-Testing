@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One Agent 2 execution result",
+  "type": "object", "additionalProperties": false,
+  "required": ["test_id", "requirement_id", "status"],
+  "properties": {
+    "test_id": {"type": "string"}, "requirement_id": {"type": "string"},
+    "status": {"enum": ["passed", "failed", "blocked", "error"]},
+    "reason": {"type": "string"}, "seconds": {"type": "number", "minimum": 0},
+    "assertions": {"type": "array", "items": {"type": "object", "required": ["output", "expected", "actual", "policy", "passed"],
+      "properties": {"output": {"type": "string"}, "expected": {}, "actual": {}, "policy": {"type": "object"}, "passed": {"type": "boolean"}}, "additionalProperties": false}}
+  }
+}

@@ -3,11 +3,11 @@ import argparse, json
 from pathlib import Path
 from agent0 import retrieve
 from .core import (Agent1Error, atomic_json, content_revision, export_run, generate_candidate,
-                   draft_requirement, load_json, review_candidate, review_requirement, save_requirement, validate_evidence)
+                   draft_requirement, load_json, review_candidate, revise_candidate, review_requirement, save_requirement, validate_evidence)
 from .ollama import OllamaClient
 from .ears_validator import validate_files
 
-def emit(value): print(json.dumps(value, indent=2, ensure_ascii=False))
+def emit(value): print(json.dumps(value, indent=2, ensure_ascii=True))
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Agent 1 requirements and candidate-test workflow")
@@ -20,9 +20,10 @@ def main(argv=None):
     p = sub.add_parser("list-requirements"); p.add_argument("--status", choices=["draft", "approved", "rejected", "clarification_required"])
     p = sub.add_parser("show-requirement"); p.add_argument("requirement_id")
     p = sub.add_parser("review-requirement"); p.add_argument("requirement_id"); p.add_argument("decision", choices=["approved", "rejected", "clarification_required"]); p.add_argument("--reviewer", required=True); p.add_argument("--rationale", required=True); p.add_argument("--edited-statement")
-    p = sub.add_parser("generate"); p.add_argument("requirement_id"); p.add_argument("--evidence", type=Path, nargs="+", required=True); p.add_argument("--model", required=True); p.add_argument("--run-id", required=True); p.add_argument("--design-context", default=""); p.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    p = sub.add_parser("generate"); p.add_argument("requirement_id"); p.add_argument("--evidence", type=Path, nargs="+", required=True); p.add_argument("--model", required=True); p.add_argument("--run-id", required=True); p.add_argument("--design-context", default=""); p.add_argument("--ollama-url", default="http://127.0.0.1:11435")
     p = sub.add_parser("review-test"); p.add_argument("run_id"); p.add_argument("test_id"); p.add_argument("quality", choices=["correct", "wrong", "incomplete"]); p.add_argument("disposition", choices=["approved", "rejected", "requires_revision"]); p.add_argument("--reviewer", required=True); p.add_argument("--rationale", required=True)
     p = sub.add_parser("export"); p.add_argument("run_id")
+    p = sub.add_parser("revise-test"); p.add_argument("run_id"); p.add_argument("path", type=Path); p.add_argument("--editor", required=True); p.add_argument("--rationale", required=True)
     args = parser.parse_args(argv); store = args.store.resolve()
     try:
         if args.command == "validate-requirements":
@@ -55,6 +56,7 @@ def main(argv=None):
             emit(generate_candidate(store, req, evidence, OllamaClient(args.ollama_url), args.model, args.run_id, args.design_context))
         elif args.command == "review-test": emit(review_candidate(store, args.run_id, args.test_id, args.quality, args.disposition, args.reviewer, args.rationale))
         elif args.command == "export": emit(export_run(store, args.run_id))
+        elif args.command == "revise-test": emit(revise_candidate(store, args.run_id, load_json(args.path), args.editor, args.rationale))
     except (Agent1Error, OSError, json.JSONDecodeError) as error: parser.exit(1, f"Agent 1: {error}\n")
 
 if __name__ == "__main__": main()

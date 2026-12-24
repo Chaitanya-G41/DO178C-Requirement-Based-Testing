@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Coverage or execution gap",
+  "type": "object", "additionalProperties": false,
+  "required": ["status", "explanation"],
+  "properties": {
+    "decision_id": {"type": ["string", "null"]}, "condition_id": {"type": ["string", "null"]},
+    "test_id": {"type": "string"}, "source": {"type": "string"},
+    "span": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer"}},
+    "linked_requirement": {"type": ["string", "null"]}, "linked_requirements": {"type": "array", "items": {"type": "string"}},
+    "observed_test_ids": {"type": "array", "items": {"type": "string"}}, "missing_independence_pair": {"type": ["string", "array", "null"]},
+    "status": {"enum": ["gap", "unverified", "blocked", "failed", "error", "unsupported"]}, "explanation": {"type": "string"}
+  }
+}

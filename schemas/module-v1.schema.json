@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reviewed module harness and comparison policy",
+  "type": "object",
+  "required": ["module", "sources", "source_hashes", "review_status", "reviewer", "review_rationale", "bindings"],
+  "additionalProperties": false,
+  "properties": {
+    "module": {"type": "string", "minLength": 1},
+    "review_status": {"enum": ["draft", "approved"]},
+    "sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+    "coverage_sources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+    "source_hashes": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+    "reviewer": {"type": "string", "minLength": 1},
+    "review_rationale": {"type": "string", "minLength": 1},
+    "timeout": {"type": "number", "exclusiveMinimum": 0},
+    "include_dirs": {"type": "array", "items": {"type": "string"}},
+    "compiler_flags": {"type": "array", "items": {"type": "string"}},
+    "build_commands": {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}},
+    "binary": {"type": "string", "minLength": 1},
+    "source_mappings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["generated_source", "generated_first", "generated_last", "original_source", "original_first"],
+      "properties": {"generated_source": {"type": "string"}, "original_source": {"type": "string"},
+        "generated_first": {"type": "integer", "minimum": 1}, "generated_last": {"type": "integer", "minimum": 1},
+        "original_first": {"type": "integer", "minimum": 1}}}},
+    "decision_mappings": {"type": "array", "items": {"type": "object", "required": ["source", "span", "requirement_ids"], "properties": {
+      "source": {"type": "string"}, "span": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer"}},
+      "requirement_revisions": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{16}$"}},
+      "requirement_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^REQ-[A-Z0-9_-]+$"}}
+    }, "additionalProperties": false}},
+    "bindings": {"type": "object", "additionalProperties": {"type": "object", "required": ["entry", "inputs", "comparators"],
+      "properties": {"entry": {"type": "string"}, "inputs": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "input_contracts": {"type": "object", "additionalProperties": {"type": "object", "required": ["kind", "numeric_type"],
+          "properties": {"kind": {"enum": ["scalar", "vector", "boolean"]}, "numeric_type": {"enum": ["float32", "float64", "int32", "boolean"]}, "length": {"type": "integer", "minimum": 1}, "units": {"type": ["string", "null"]}}, "additionalProperties": false}},
+        "comparators": {"type": "object", "additionalProperties": {"$ref": "#/$defs/comparator"}}
+      }, "additionalProperties": false}}
+  },
+  "$defs": {"comparator": {"type": "object", "required": ["kind"], "properties": {
+    "kind": {"enum": ["exact", "approx", "upper_bound"]}, "absolute": {"type": "number", "minimum": 0}, "relative": {"type": "number", "minimum": 0},
+    "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/comparator"}},
+    "elements": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/comparator"}}
+  }, "additionalProperties": false}}
+}
