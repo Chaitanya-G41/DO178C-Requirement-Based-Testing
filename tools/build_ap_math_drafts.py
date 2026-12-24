@@ -8,7 +8,6 @@ from agent1.core import atomic_json, content_revision, ears_structure_errors, va
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/ardupilot/libraries/AP_Math"
-TABLE = ROOT / "docs/AP_MATH_REQUIREMENTS.md"
 OUTPUT = ROOT / "data/requirements/ap_math_drafts"
 # The enclosing project's Git HEAD is not an ArduPilot revision.
 REVISION = None
@@ -24,8 +23,19 @@ SOURCES = [
 ]
 
 
+def requirement_table(root=ROOT):
+    """Use the checked-in table on fresh clones; preserve local archive support."""
+    candidates = [root / "docs/AP_MATH_REQUIREMENTS.md",
+                  root.parent / "DO178C-Requirement-Based-Testing-markdown-archive/docs/AP_MATH_REQUIREMENTS.md"]
+    for table in candidates:
+        if table.is_file():
+            return table
+    raise FileNotFoundError("AP_Math requirement table is absent from docs/ and the optional local archive")
+
+
 def main():
-    rows = re.findall(r"^\| (REQ-APMATH-\d{3}) \| ([^|]+) \| `([^`]+)` \| ([^|]+) \|", TABLE.read_text(encoding="utf-8"), re.M)
+    table = requirement_table()
+    rows = re.findall(r"^\| (REQ-APMATH-\d{3}) \| ([^|]+) \| `([^`]+)` \| ([^|]+) \|", table.read_text(encoding="utf-8"), re.M)
     if len(rows) != len(SOURCES):
         raise ValueError("Requirement table and source map differ")
     OUTPUT.mkdir(parents=True, exist_ok=True)

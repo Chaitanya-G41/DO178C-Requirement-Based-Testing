@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Analyst-reviewed external coverage normalization",
+  "type": "object", "additionalProperties": false,
+  "required": ["tool", "version", "mcdc_variant", "source_sha256", "suite_sha256", "raw_report_sha256", "reviewer", "rationale", "conditions"],
+  "properties": {
+    "tool": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1},
+    "mcdc_variant": {"type": "string", "minLength": 1}, "reviewer": {"type": "string", "minLength": 1}, "rationale": {"type": "string", "minLength": 1},
+    "source_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "suite_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "raw_report_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "conditions": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["span", "condition_index", "status", "evidence_reference"], "properties": {
+        "span": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer", "minimum": 1}},
+        "condition_index": {"type": "integer", "minimum": 1}, "status": {"enum": ["covered", "gap", "unverified", "unsupported"]},
+        "evidence_reference": {"type": "string", "minLength": 1}
+      }}}
+  }
+}

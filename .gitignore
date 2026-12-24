@@ -27,4 +27,13 @@ venv/
 /data/evidence/
 /data/requirements/
 /outputs/
+/data/toolchains/
+/data/ardupilot-full/
 /dist/*/
+/dist/
+/data/source-map.json
+.pytest_cache/
+/.pytest-run-*/
+.env
+.env.*
+!.env.example

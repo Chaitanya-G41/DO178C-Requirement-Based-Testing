@@ -48,6 +48,17 @@ def scenarios(number):
         yield "ZERO", "robustness", {"direction": [0, 0, 0], "max_xy": 2, "max_z_neg": 3, "max_z_pos": 4}, 0, "REQ-APMATH-018 and control.h:208 explicitly require return zero for zero direction; other limits are positive.", []
         yield "ZERO_BOUNDARY", "boundary", {"direction": [0, 0, 0], "max_xy": 1, "max_z_neg": 1, "max_z_pos": 1}, 0, "Exact zero direction is the specified abnormal boundary; all other limits are positive.", []
         return
+    if number == 19:
+        for suffix, limits in [
+            ("ZERO_XY", (0, 2, 3)),
+            ("ZERO_Z_NEG", (2, 0, 3)),
+            ("ZERO_Z_POS", (2, 3, 0)),
+        ]:
+            yield (suffix, "robustness", {"direction": [1, 0, 1], "max_xy": limits[0],
+                    "max_z_neg": limits[1], "max_z_pos": limits[2]}, 0,
+                   "control.h explicitly states that any zero limit returns zero.",
+                   ["Clarify the conflict between the positive-limit precondition and zero-limit response; approve numerical comparison tolerance."])
+        return
     gaps = {
         2: "Bearing axis convention, rotation sense, output wrap interval, coincident-point response and tolerance are unspecified.",
         3: "Bearing axis convention, rotation sense, centidegree wrap interval, coincident-point response and tolerance are unspecified.",
@@ -62,6 +73,7 @@ def scenarios(number):
         15: "Specify braking allocation rule, valid domain and tolerance; priority wording alone does not uniquely determine vector components.",
         16: "Define linear-region threshold, equality ownership, gain/domain, proportional law and dt constraint before selecting an in-state vector.",
         17: "Define square-root-region threshold, offset and sign in the response law, equality ownership and dt constraint.",
+        20: "Define the roll/pitch mapping, angle-limit precedence, coupled limiting behavior and numerical tolerance before asserting a numerical output.",
     }
     configurations = [("UNRESOLVED", "normal_range", {})]
     if number in (6, 7):
@@ -85,9 +97,9 @@ def main():
     run = ROOT / "outputs/agent1/runs" / args.run_id
     if run.exists():
         raise Agent1Error("Choose a new run ID to preserve prior candidates and reviews")
-    requirements = [load_json(ROOT / "data/requirements/records" / f"REQ-APMATH-{i:03d}.json") for i in range(1, 19)]
+    requirements = [load_json(ROOT / "data/requirements/records" / f"REQ-APMATH-{i:03d}.json") for i in range(1, 21)]
     if any(r["review_status"] != "approved" for r in requirements):
-        raise Agent1Error("All 18 inputs must have recorded human approval")
+        raise Agent1Error("All 20 inputs must have recorded human approval")
     outputs = []
     coverage = []
     for number, req in enumerate(requirements, 1):
@@ -121,7 +133,7 @@ def main():
             cases.append(result["test_id"])
         coverage.append({"requirement_id": req["requirement_id"], "candidate_ids": cases})
     export_run(ROOT, args.run_id)
-    summary = {"run_id": args.run_id, "approved_requirements": 18, "unapproved_requirements": ["REQ-APMATH-019", "REQ-APMATH-020"],
+    summary = {"run_id": args.run_id, "approved_requirements": 20, "unapproved_requirements": [],
                "candidate_count": len(outputs), "categories": dict(Counter(t["test_category"] for t in outputs)),
                "with_specified_expected_result": sum(t["generation_metadata"]["expected_result_complete"] for t in outputs),
                "all_candidates_pending_human_review": True, "all_candidates_blocked": True,

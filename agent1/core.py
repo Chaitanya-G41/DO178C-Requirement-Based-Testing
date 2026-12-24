@@ -35,13 +35,26 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def parse_json(text: str) -> Any:
+    def reject_constant(value):
+        raise Agent1Error(f"Non-finite JSON number is not permitted: {value}")
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise Agent1Error(f"Duplicate JSON key is not permitted: {key}")
+            result[key] = value
+        return result
+    return json.loads(text, parse_constant=reject_constant, object_pairs_hook=unique_object)
+
+
 def load_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return parse_json(path.read_text(encoding="utf-8-sig"))
 
 
 def atomic_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    payload = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent, text=True)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
@@ -117,6 +130,23 @@ def validate_evidence(item: dict[str, Any]) -> None:
             raise Agent1Error(f"Evidence source digest mismatch: {source}")
 
 
+def resolve_evidence_source(store: Path, item: dict[str, Any]) -> Path:
+    """Preserve citation identity while verifying relocated offline source bytes."""
+    source = Path(item["citation"]["source"])
+    if not source.is_file():
+        mapping_path = store / "data/source-map.json"
+        mapping = load_json(mapping_path) if mapping_path.exists() else {}
+        relative = mapping.get(item["citation"]["source"])
+        if not relative:
+            raise Agent1Error("Evidence source missing; run tools.map_sources after transfer")
+        source = (store / relative).resolve()
+        if not source.is_relative_to(store.resolve()):
+            raise Agent1Error("Relocated evidence source must stay within the store")
+    if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != item["citation"]["sha256"]:
+        raise Agent1Error("Relocated evidence source does not match the cited SHA-256")
+    return source
+
+
 def ears_structure_errors(record: dict[str, Any]) -> list[str]:
     statement = record.get("approved_ears_statement") or record.get("proposed_ears_statement", "")
     pattern = record.get("ears_pattern")
@@ -158,12 +188,22 @@ def save_requirement(store: Path, record: dict[str, Any]) -> Path:
 
 def review_requirement(store: Path, requirement_id: str, decision: str, reviewer: str,
                        rationale: str, edited_statement: str | None = None) -> dict[str, Any]:
+    if not reviewer.strip() or not rationale.strip():
+        raise Agent1Error("Requirement review requires a reviewer and rationale")
     if decision not in REVIEW_STATUSES - {"draft"}:
         raise Agent1Error("Decision must be approved, rejected, or clarification_required")
     path = store / "data/requirements/records" / f"{requirement_id}.json"
     record = load_json(path)
     if edited_statement:
+        from .ears_validator import extract
+        parts, errors = extract(edited_statement)
+        if errors:
+            raise Agent1Error("; ".join(errors))
         record["approved_ears_statement"] = edited_statement
+        record["ears_pattern"] = parts["pattern"]
+        record["trigger_or_state"] = parts["trigger"] or parts["condition_or_state"]
+        record["conditions"] = [parts["condition_or_state"]] if parts["condition_or_state"] else []
+        record["required_response"] = parts["expected_response"]
     if decision == "approved" and not record.get("approved_ears_statement"):
         record["approved_ears_statement"] = record["proposed_ears_statement"]
     record["review_status"] = decision
@@ -176,8 +216,11 @@ def review_requirement(store: Path, requirement_id: str, decision: str, reviewer
 
 
 def prompt_for(requirement: dict[str, Any], evidence: list[dict[str, Any]], design_context: str = "") -> str:
+    validate_schema(requirement, "requirement-v1.schema.json")
     if requirement["review_status"] != "approved":
         raise Agent1Error("Only human-approved requirements may enter generation")
+    if not requirement["approved_ears_statement"] or requirement["revision"] != content_revision(requirement):
+        raise Agent1Error("Approved wording and current requirement revision are required")
     for item in evidence:
         validate_evidence(item)
     allowed = set(requirement["evidence_ids"])
@@ -204,6 +247,7 @@ Pattern-specific instruction: {pattern_guidance}
 Requirement ID: {requirement['requirement_id']}
 Requirement revision: {requirement['revision']}
 Approved requirement: {requirement['approved_ears_statement']}
+Unresolved requirement information (must remain explicit test blockers until reviewed): {json.dumps(requirement['unresolved_information'])}
 Approved design/interface context: {design_context or 'None supplied'}
 
 {evidence_text}
@@ -227,7 +271,9 @@ def generate_candidate(store: Path, requirement: dict[str, Any], evidence: list[
             "model": model, "prompt": prompt, "raw_response": raw,
             "latency_seconds": latency, "metadata": metadata, "timestamp": now(), "valid": False,
         })
-        candidate = json.loads(raw)
+        if not raw.strip():
+            raise Agent1Error(f"Empty model response; done_reason={metadata.get('done_reason')}, eval_count={metadata.get('eval_count')}. Review output budget/runtime before a separate retry.")
+        candidate = parse_json(raw)
         candidate["generation_metadata"].update({
             "attempt_id": attempt_id, "run_id": run_id, "model": model,
             "latency_seconds": latency,
@@ -235,6 +281,7 @@ def generate_candidate(store: Path, requirement: dict[str, Any], evidence: list[
         validate_schema(candidate, "test-case-v1.schema.json")
         # Review decisions belong to the human workflow, never to inference.
         candidate["review_status"] = "pending"
+        candidate["missing_information"] = list(dict.fromkeys([*candidate["missing_information"], *requirement["unresolved_information"]]))
         if candidate["missing_information"]:
             candidate["execution_readiness"] = "blocked_missing_information"
         elif candidate["assumptions"]:
@@ -262,14 +309,23 @@ def generate_candidate(store: Path, requirement: dict[str, Any], evidence: list[
 
 def review_candidate(store: Path, run_id: str, test_id: str, quality: str, disposition: str,
                      reviewer: str, rationale: str) -> dict[str, Any]:
+    if not reviewer.strip() or not rationale.strip():
+        raise Agent1Error("Test review requires a reviewer and rationale")
     if quality not in {"correct", "wrong", "incomplete"}:
         raise Agent1Error("Quality must be correct, wrong, or incomplete")
     if disposition not in {"approved", "rejected", "requires_revision"}:
         raise Agent1Error("Invalid disposition")
     source = store / "outputs/agent1/runs" / run_id / "candidates" / f"{test_id}.json"
     candidate = load_json(source)
+    validate_schema(candidate, "test-case-v1.schema.json")
+    if disposition == "approved" and (quality != "correct" or candidate["execution_readiness"] != "ready"
+                                       or candidate["missing_information"] or candidate["assumptions"]):
+        raise Agent1Error("Approval requires correct quality, ready execution, and resolved missing information/assumptions")
     review = {"test_id": test_id, "run_id": run_id, "quality": quality, "disposition": disposition,
               "reviewer": reviewer, "rationale": rationale, "timestamp": now()}
+    prior = store / "outputs/agent1/runs" / run_id / "reviews" / f"{test_id}.json"
+    if prior.exists():
+        atomic_json(prior.parent / "history" / f"{test_id}-{uuid.uuid4().hex}.json", load_json(prior))
     atomic_json(store / "outputs/agent1/runs" / run_id / "reviews" / f"{test_id}.json", review)
     candidate["review_status"] = disposition
     bucket = "approved" if disposition == "approved" else "rejected"
@@ -277,17 +333,68 @@ def review_candidate(store: Path, run_id: str, test_id: str, quality: str, dispo
     return review
 
 
+def revise_candidate(store: Path, run_id: str, replacement: dict[str, Any], editor: str, rationale: str):
+    """Preserve the previous candidate; edits require a fresh independent review."""
+    validate_schema(replacement, "test-case-v1.schema.json")
+    run = store / "outputs/agent1/runs" / run_id
+    source = run / "candidates" / f"{replacement['test_id']}.json"
+    old = load_json(source)
+    if (old["requirement_id"], old["requirement_revision"]) != (replacement["requirement_id"], replacement["requirement_revision"]):
+        raise Agent1Error("A requirement revision change needs a new generation run")
+    if old["generation_metadata"] != replacement["generation_metadata"]:
+        raise Agent1Error("Candidate edits must preserve original generation metadata")
+    req = load_json(store / "data/requirements/records" / f"{replacement['requirement_id']}.json")
+    if req["revision"] != replacement["requirement_revision"] or not set(replacement["evidence_ids"]) <= set(req["evidence_ids"]):
+        raise Agent1Error("Candidate revision or evidence no longer matches the requirement")
+    replacement = deepcopy(replacement)
+    replacement["review_status"] = "pending"
+    if replacement["missing_information"]:
+        replacement["execution_readiness"] = "blocked_missing_information"
+    elif replacement["assumptions"]:
+        replacement["execution_readiness"] = "blocked_ambiguity"
+    if not editor.strip() or not rationale.strip():
+        raise Agent1Error("Candidate edits require an editor and rationale")
+    event = uuid.uuid4().hex
+    atomic_json(run / "candidate_history" / replacement["test_id"] / f"{event}.json", old)
+    atomic_json(run / "edit_history" / f"{event}.json", {"test_id": replacement["test_id"], "editor": editor,
+                "rationale": rationale, "timestamp": now(), "before": content_revision(old), "after": content_revision(replacement)})
+    review_path = run / "reviews" / f"{replacement['test_id']}.json"
+    if review_path.exists():
+        review = load_json(review_path)
+        atomic_json(review_path.parent / "history" / f"{replacement['test_id']}-{event}.json", review)
+        review["invalidated_by_edit"] = event
+        atomic_json(review_path, review)
+    atomic_json(source, replacement)
+    # The old approved bucket is retained for audit; export compares its content.
+    return replacement
+
+
 def export_run(store: Path, run_id: str) -> dict[str, Any]:
     run = store / "outputs/agent1/runs" / run_id
-    approved = [load_json(p) for p in sorted((run / "approved").glob("*.json"))]
     reviews = [load_json(p) for p in sorted((run / "reviews").glob("*.json"))]
+    latest = {r["test_id"]: r for r in reviews}
+    approved = []
+    for path in sorted((run / "approved").glob("*.json")):
+        test = load_json(path)
+        review = latest.get(test["test_id"], {})
+        if (review.get("invalidated_by_edit") or review.get("disposition") != "approved" or review.get("quality") != "correct"
+                or test["execution_readiness"] != "ready" or test["missing_information"] or test["assumptions"]):
+            continue
+        candidate = load_json(run / "candidates" / path.name)
+        candidate["review_status"] = "approved"
+        if candidate != test:
+            continue  # A later edit invalidates the old reviewed copy.
+        requirement_path = store / "data/requirements/records" / f"{test['requirement_id']}.json"
+        requirement = load_json(requirement_path)
+        if requirement["review_status"] == "approved" and requirement["revision"] == test["requirement_revision"]:
+            approved.append(test)
     raws = [load_json(p) for p in sorted((run / "raw_responses").glob("*.json"))]
     by_attempt = {}
     for raw in raws:
         by_attempt[raw.get("attempt_id")] = raw
     attempts = len(by_attempt)
     valid = sum(any(r.get("valid") is True for r in raws if r.get("attempt_id") == attempt) for attempt in by_attempt)
-    qualities = {name: sum(r["quality"] == name for r in reviews) for name in ("correct", "wrong", "incomplete")}
+    qualities = {name: sum(r["quality"] == name and not r.get("invalidated_by_edit") for r in reviews) for name in ("correct", "wrong", "incomplete")}
     latencies = [float(r["latency_seconds"]) for r in by_attempt.values() if "latency_seconds" in r]
     approved_inputs = len({r.get("requirement_id") for r in raws if r.get("requirement_id")})
     report = {"run_id": run_id, "approved_input_requirements": approved_inputs,
@@ -302,6 +409,6 @@ def export_run(store: Path, run_id: str) -> dict[str, Any]:
     csv_path = run / "exports/reviews.csv"
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     with csv_path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["test_id", "run_id", "quality", "disposition", "reviewer", "rationale", "timestamp"])
+        writer = csv.DictWriter(stream, fieldnames=["test_id", "run_id", "quality", "disposition", "reviewer", "rationale", "timestamp", "invalidated_by_edit"])
         writer.writeheader(); writer.writerows(reviews)
     return report
